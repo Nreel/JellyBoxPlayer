@@ -894,6 +894,7 @@ ADMIN_HTML = """<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>JellyBox Continuity</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%237c8cff'/%3E%3Cpath d='M7 12q4-4 8 0t8 0t8 0' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M7 20q4-4 8 0t8 0t8 0' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
   :root { color-scheme: dark light; --bg:#101114; --panel:#17181d; --line:#2a2c34;
           --fg:#e8e8ea; --muted:#9a9da8; --accent:#7c8cff; --danger:#ff6b6b; --ok:#5ad19a; }
