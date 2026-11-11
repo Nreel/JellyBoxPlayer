@@ -60,6 +60,12 @@ class SettingsPage extends ConsumerWidget {
     LyricsAlignment.right: 'Right',
   };
 
+  static const Map<LyricsBlur, String> _lyricsBlurLabels = {
+    LyricsBlur.off: 'Disabled',
+    LyricsBlur.medium: 'Medium',
+    LyricsBlur.hard: 'Hard',
+  };
+
   static const Map<StartPage, String> _startPageLabels = {
     StartPage.home: 'Home',
     StartPage.browse: 'Browse',
@@ -173,6 +179,17 @@ class SettingsPage extends ConsumerWidget {
                     const ServerAccountList(),
                     _subsectionHeader('Connection addresses'),
                     const ServerAddressSettings(),
+                    _settingCheckbox(
+                      ref: ref,
+                      setting: AppSetting.offlineModeToggle,
+                      label: 'Show offline mode toggle',
+                    ),
+                    _settingNote(
+                      context,
+                      'Adds a button on the home page that stops all '
+                      'streaming, downloads and caching. Only downloaded '
+                      'songs play while it is on.',
+                    ),
                     if (ref.watch(cloudAvailableProvider)) ...[
                       _subsectionHeader('Continuity server'),
                       const JellyboxCloudSettings(),
@@ -276,6 +293,11 @@ class SettingsPage extends ConsumerWidget {
                       ref: ref,
                       setting: AppSetting.nowPlayingHalo,
                       label: 'Enable halo effect for currently playing media',
+                    ),
+                    _settingCheckbox(
+                      ref: ref,
+                      setting: AppSetting.ratingsHidden,
+                      label: 'Hide song ratings',
                     ),
                     if (device.isMobile) ...[
                       _settingCheckbox(
@@ -423,6 +445,11 @@ class SettingsPage extends ConsumerWidget {
                               value.name,
                             ),
                       ),
+                      _settingCheckbox(
+                        ref: ref,
+                        setting: AppSetting.studioModeRememberLyrics,
+                        label: 'Remember lyrics mode',
+                      ),
                     ],
                     if (supportsDiscordPresence) ...[
                       _sectionHeader('Discord'),
@@ -432,6 +459,8 @@ class SettingsPage extends ConsumerWidget {
                         label: 'Share what I am listening to on Discord',
                       ),
                     ],
+                    _sectionHeader('Last.fm'),
+                    const LastFmSettings(),
                     _sectionHeader('Lyrics'),
                     _settingDropdown<LyricsAlignment>(
                       context: context,
@@ -441,6 +470,15 @@ class SettingsPage extends ConsumerWidget {
                       onChanged: (value) => ref
                           .read(appSettingsProvider.notifier)
                           .setValue(AppSetting.lyricsAlignment, value.name),
+                    ),
+                    _settingDropdown<LyricsBlur>(
+                      context: context,
+                      label: 'Blur of other lines',
+                      value: ref.watch(lyricsBlurProvider),
+                      options: _lyricsBlurLabels,
+                      onChanged: (value) => ref
+                          .read(appSettingsProvider.notifier)
+                          .setValue(AppSetting.lyricsBlur, value.name),
                     ),
                     _settingCheckbox(
                       ref: ref,

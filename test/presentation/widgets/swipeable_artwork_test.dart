@@ -6,6 +6,7 @@ import 'package:just_audio_background/just_audio_background.dart';
 import '../../app_wrapper.dart';
 import '../../provider_container.dart';
 
+typedef _Props = ({List<MediaItem> queue, int? index});
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -13,20 +14,17 @@ void main() {
   final localQueue = [item('l0'), item('l1'), item('l2')];
   final remoteQueue = [item('r0'), item('r1'), item('r2')];
 
-  testWidgets('follows currentIndex across a remote queue empty-refill',
-  (tester) async {
-    final props = ValueNotifier<({List<MediaItem> queue, int? index})>(
-      (queue: localQueue, index: 1),
-    );
+  Future<ValueNotifier<_Props>> pumpArtwork(
+    WidgetTester tester,
+    _Props initial,
+  ) async {
+    final props = ValueNotifier<_Props>(initial);
     addTearDown(props.dispose);
-
     await tester.pumpWidget(
       createTestApp(
         providerContainer: createProviderContainer(),
         home: Scaffold(
-          body: ValueListenableBuilder<
-            ({List<MediaItem> queue, int? index})
-          >(
+          body: ValueListenableBuilder<_Props>(
             valueListenable: props,
             builder: (_, value, _) => SwipeableArtwork(
               queue: value.queue,
@@ -39,27 +37,81 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    return props;
+  }
 
-    final controller = tester.widget<PageView>(find.byType(PageView)).controller;
-    expect(controller?.page, 1.0);
+  PageController controllerOf(WidgetTester tester) =>
+      tester.widget<PageView>(find.byType(PageView)).controller!;
+
+  testWidgets('lands on the current track after a remote queue refills', (
+    tester,
+  ) async {
+    final props = await pumpArtwork(tester, (queue: localQueue, index: 1));
+    final controller = controllerOf(tester);
+    expect(controller.page, 1.0);
 
     // A continuity claim drops the remote session: the queue provider empties
-    // and the index is unknown, so the controller clamps back to page 0.
+    // and the index is unknown, so the controller clamps back to page 0. The
+    // accepted handoff doc lands before the remote queue is fetched, so a move
+    // scheduled there has nothing to move across; the refetched queue must
+    // land on the current track, not the first one.
     props.value = (queue: const [], index: null);
     await tester.pumpAndSettle();
-    expect(controller?.page, 0.0);
-
-    // The accepted handoff doc lands before the remote queue is fetched, so a
-    // move scheduled here has nothing to move across.
     props.value = (queue: const [], index: 1);
     await tester.pumpAndSettle();
-    expect(controller?.page, 0.0);
+    expect(controller.page, 0.0);
 
-    // The fetched queue refills; the artwork must land on the current track,
-    // not the first one.
     props.value = (queue: remoteQueue, index: 1);
     await tester.pumpAndSettle();
-    expect(controller?.page, 1.0);
+    expect(controller.page, 1.0);
     expect(find.text('r1'), findsOneWidget);
+  });
+
+  testWidgets('lands on the current track when the queue arrives after the '
+      'index', (tester) async {
+    final props = await pumpArtwork(tester, (queue: const [], index: 2));
+    final controller = controllerOf(tester);
+
+    props.value = (queue: remoteQueue, index: 2);
+    await tester.pumpAndSettle();
+    expect(controller.page, 2.0);
+  });
+
+  testWidgets('follows a track change that arrives mid-drag', (tester) async {
+    final props = await pumpArtwork(tester, (queue: localQueue, index: 0));
+    final controller = controllerOf(tester);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(PageView)),
+    );
+    await gesture.moveBy(const Offset(-40, 0));
+    await tester.pump();
+
+    props.value = (queue: localQueue, index: 1);
+    await tester.pump();
+    await tester.pump();
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(controller.page, 1.0);
+  });
+
+  testWidgets('disposes cleanly while a move waits for a drag to settle', (
+    tester,
+  ) async {
+    final props = await pumpArtwork(tester, (queue: localQueue, index: 0));
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(PageView)),
+    );
+    await gesture.moveBy(const Offset(-40, 0));
+    await tester.pump();
+    props.value = (queue: localQueue, index: 2);
+    await tester.pump();
+    await tester.pump();
+
+    await tester.pumpWidget(const SizedBox());
+    await gesture.up();
+    expect(tester.takeException(), isNull);
   });
 }

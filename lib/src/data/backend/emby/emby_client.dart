@@ -18,6 +18,7 @@ import 'package:jplayer/src/data/backend/media_server_exception.dart';
 import 'package:jplayer/src/data/backend/mediabrowser_home.dart';
 import 'package:jplayer/src/data/backend/mediabrowser_query.dart';
 import 'package:jplayer/src/data/backend/playback_report.dart';
+import 'package:jplayer/src/data/backend/playlist_songs_batch.dart';
 import 'package:jplayer/src/data/backend/remote_access.dart';
 import 'package:jplayer/src/data/backend/stream_source.dart';
 import 'package:jplayer/src/data/dto/dto.dart';
@@ -73,6 +74,7 @@ class EmbyClient implements MediaServerClient {
     genreIds: query.genreIds,
     filters: mediaBrowserFilters(query.filters),
     ids: query.ids,
+    fields: mediaBrowserFields(albumListFields),
     nameLessThan: nameLessThan,
   );
 
@@ -246,6 +248,12 @@ class EmbyClient implements MediaServerClient {
   }
 
   @override
+  Stream<PlaylistSongsBatch> streamPlaylistSongs(String playlistId) async* {
+    final songs = (await getPlaylistSongs(playlistId)).items;
+    yield PlaylistSongsBatch(songs: songs, expectedTotal: songs.length);
+  }
+
+  @override
   Future<LibraryPage> getSimilarAlbums(String albumId, {int limit = 12}) async {
     final response = await _api.getSimilarAlbums(
       albumId: albumId,
@@ -351,7 +359,17 @@ class EmbyClient implements MediaServerClient {
 
   @override
   Future<LibraryItem> getItem(String itemId, {required ItemKind kind}) async {
-    final response = await _api.getItem(userId: userId, itemId: itemId);
+    final response = await _api.getItem(
+      userId: userId,
+      itemId: itemId,
+      fields: const [
+        'MediaSources',
+        'ArtistItems',
+        'ProviderIds',
+        'Overview',
+        'Genres',
+      ],
+    );
     return response.data.toEmbyLibraryItem();
   }
 
@@ -602,6 +620,9 @@ class EmbyClient implements MediaServerClient {
   Future<void> reportPlaybackProgress(PlaybackReport report) async {
     await _api.playbackProgress(values: _toPlaystateData(report));
   }
+
+  @override
+  Future<void> reportPlaybackSuspended(PlaybackReport report) async {}
 
   @override
   Future<void> reportPlaybackStopped(PlaybackReport report) async {

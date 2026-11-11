@@ -12,6 +12,7 @@ String mediaBrowserSort(ItemSort sort, {ItemKind target = ItemKind.album}) =>
       ItemSort.dateLastContentAdded => 'DateLastContentAdded',
       ItemSort.albumOrder => 'AlbumArtist,Album,ParentIndexNumber,IndexNumber',
       ItemSort.random => 'Random',
+      ItemSort.rating => 'SortName',
     };
 
 String mediaBrowserSortOrder(SortDirection direction) => switch (direction) {
@@ -27,6 +28,8 @@ List<String> mediaBrowserFilters(Set<ItemFilterFlag> filters) => [
       ItemFilterFlag.unplayed => 'IsUnplayed',
     },
 ];
+
+const albumListFields = {ItemField.externalIds, ItemField.genres};
 
 List<String> mediaBrowserFields(Set<ItemField> fields) => [
   for (final field in fields)

@@ -48,10 +48,14 @@ class _BottomPlayerState extends ConsumerState<BottomPlayer>
   late bool _isMobile;
   late bool _isDesktop;
   late bool _isLandscape;
+  ModalSheetRoute<void>? _sheetRoute;
 
   Future<void> _onExpand() {
-    if (_isMobile && _isLandscape) return Future<void>.value();
-    final route = ModalSheetRoute<void>(
+    if (_isMobile && _isLandscape) {
+      ref.read(landscapePlayerCollapsedProvider.notifier).state = false;
+      return Future<void>.value();
+    }
+    final route = _sheetRoute = ModalSheetRoute<void>(
       builder: (context) => SafeArea(
         minimum: EdgeInsets.only(
           top: _isMobile ? 0 : 20,
@@ -145,6 +149,7 @@ class _BottomPlayerState extends ConsumerState<BottomPlayer>
   }
 
   void _onSheetClosed() {
+    _sheetRoute = null;
     _queueShown.value = false;
     if (mounted) ref.read(lyricsVisibleProvider.notifier).state = false;
   }
@@ -223,16 +228,27 @@ class _BottomPlayerState extends ConsumerState<BottomPlayer>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    currentSong?.title ?? '',
-                    style: TextStyle(
-                      fontSize: _isMobile ? 24 : 32,
-                      fontWeight: FontWeight.w700,
-                      height: 1.2,
-                      overflow: TextOverflow.ellipsis,
+                  if (_isMobile)
+                    MarqueeText(
+                      currentSong?.title ?? '',
+                      bounce: true,
+                      style: const TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
+                        height: 1.2,
+                      ),
+                    )
+                  else
+                    Text(
+                      currentSong?.title ?? '',
+                      style: const TextStyle(
+                        fontSize: 32,
+                        fontWeight: FontWeight.w700,
+                        height: 1.2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      maxLines: 1,
                     ),
-                    maxLines: 1,
-                  ),
                   const SizedBox(height: 2),
                   ClickableWidget(
                     onPressed: currentSong?.extras?['artistId'] != null
@@ -376,6 +392,15 @@ class _BottomPlayerState extends ConsumerState<BottomPlayer>
     final deviceType = getDeviceType(_screenSize);
     _isMobile = deviceType == DeviceScreenType.mobile;
     _isDesktop = deviceType == DeviceScreenType.desktop;
+
+    final route = _sheetRoute;
+    if (_isMobile && _isLandscape && route != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && route.isActive) {
+          Navigator.of(context, rootNavigator: true).removeRoute(route);
+        }
+      });
+    }
   }
 
   @override
@@ -452,16 +477,26 @@ class _BottomPlayerState extends ConsumerState<BottomPlayer>
                                 crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
                                   Flexible(
-                                    child: Text(
-                                      currentSong?.title ?? '',
-                                      style: TextStyle(
-                                        fontSize: _isMobile ? 18 : 24,
-                                        fontWeight: FontWeight.w500,
-                                        height: 1.2,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      maxLines: 1,
-                                    ),
+                                    child: _isMobile
+                                        ? MarqueeText(
+                                            currentSong?.title ?? '',
+                                            bounce: true,
+                                            style: const TextStyle(
+                                              fontSize: 18,
+                                              fontWeight: FontWeight.w500,
+                                              height: 1.2,
+                                            ),
+                                          )
+                                        : Text(
+                                            currentSong?.title ?? '',
+                                            style: const TextStyle(
+                                              fontSize: 24,
+                                              fontWeight: FontWeight.w500,
+                                              height: 1.2,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            maxLines: 1,
+                                          ),
                                   ),
                                   if (_isDesktop) const SizedBox(width: 8),
                                   if (_isDesktop)
@@ -606,6 +641,9 @@ class _BottomPlayerState extends ConsumerState<BottomPlayer>
     size: 30,
     spacing: _isMobile ? 8 : 4,
     padding: const EdgeInsets.only(bottom: 16),
+    touchPadding: _isMobile
+        ? const EdgeInsets.symmetric(horizontal: 30)
+        : EdgeInsets.zero,
     alignment: _isMobile ? Alignment.center : Alignment.centerLeft,
   );
 
@@ -613,10 +651,11 @@ class _BottomPlayerState extends ConsumerState<BottomPlayer>
     required double size,
     required double spacing,
     required EdgeInsets padding,
+    EdgeInsets touchPadding = EdgeInsets.zero,
     Alignment? alignment,
   }) => Consumer(
     builder: (context, ref, _) {
-      if (!ref.watch(serverCapabilitiesProvider).ratings) {
+      if (!ref.watch(ratingsEnabledProvider)) {
         return const SizedBox.shrink();
       }
       final song = ref.watch(barSongProvider);
@@ -625,6 +664,7 @@ class _BottomPlayerState extends ConsumerState<BottomPlayer>
         rating: song?.userData.rating ?? 0,
         size: size,
         spacing: spacing,
+        touchPadding: touchPadding,
         color: _theme.colorScheme.primary,
         emptyColor: _theme.colorScheme.onPrimary.withValues(alpha: 0.35),
         onChanged: song == null || isOffline
@@ -642,11 +682,13 @@ class _BottomPlayerState extends ConsumerState<BottomPlayer>
 
   Future<void> _onRateCurrent(LibraryItem song, int rating) async {
     final saved = await ref.read(barControlsProvider).rate(song, rating);
-    if (!saved && mounted) {
+    if (saved) return;
+    if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('This action needs a connection')),
       );
     }
+    throw StateError('Rating not saved');
   }
 
   Future<void> _onLikeCurrent(LibraryItem song) async {
@@ -694,7 +736,6 @@ class _BottomPlayerState extends ConsumerState<BottomPlayer>
         .read(mediaServerClientProvider)
         .getItem(albumId, kind: ItemKind.album);
     if (!mounted) return;
-    ref.read(currentAlbumProvider.notifier).setAlbum(item);
     context.goNamed(Routes.album.name, extra: {'album': item});
   }
 
@@ -772,8 +813,11 @@ class _BottomPlayerState extends ConsumerState<BottomPlayer>
 
   Widget _studioModeButton() => HoverIconButton(
     onPressed: () {
+      final settings = ref.read(appSettingsProvider.notifier);
+      if (!settings.isEnabled(AppSetting.studioModeRememberLyrics)) {
+        settings.setEnabled(AppSetting.studioModeLyrics, value: false);
+      }
       ref.read(lyricsVisibleProvider.notifier).state = false;
-      ref.read(studioModeLyricsProvider.notifier).state = false;
       ref.read(studioModeVisibleProvider.notifier).state = true;
     },
     color: _theme.colorScheme.onPrimary,
@@ -838,9 +882,10 @@ class _BottomPlayerState extends ConsumerState<BottomPlayer>
     builder: (context, ref, _) {
       final hasLyrics = ref.watch(currentSongHasLyricsProvider);
       final isShown = ref.watch(lyricsShownProvider);
+      final isLookingUp = ref.watch(lyricsLookupPendingProvider);
 
       return HoverIconButton(
-        onPressed: hasLyrics
+        onPressed: hasLyrics || isShown
             ? () {
                 _queueShown.value = false;
                 ref.read(lyricsVisibleProvider.notifier).state = !isShown;
@@ -849,9 +894,18 @@ class _BottomPlayerState extends ConsumerState<BottomPlayer>
         color: _theme.colorScheme.onPrimary,
         disabledColor: _theme.colorScheme.onPrimary.withOpacity(0.3),
         iconSize: size,
-        tooltip: hasLyrics ? 'Lyrics' : 'No lyrics for this track',
-        icon: const Icon(Icons.lyrics_outlined),
-        selectedIcon: const Icon(Icons.lyrics),
+        tooltip: switch ((hasLyrics, isShown)) {
+          (_, true) => 'Hide lyrics',
+          (true, false) => 'Lyrics',
+          (false, false) when isLookingUp => 'Looking for lyrics',
+          (false, false) => 'No lyrics for this track',
+        },
+        icon: isLookingUp
+            ? const LyricsLookupIndicator(icon: Icon(Icons.lyrics_outlined))
+            : const Icon(Icons.lyrics_outlined),
+        selectedIcon: isLookingUp
+            ? const LyricsLookupIndicator(icon: Icon(Icons.lyrics))
+            : const Icon(Icons.lyrics),
         isSelected: isShown,
       );
     },
@@ -859,10 +913,7 @@ class _BottomPlayerState extends ConsumerState<BottomPlayer>
 
   Widget _downloadTrackButton() => Consumer(
     builder: (context, ref, _) {
-      final playback = ref.watch(playbackProvider);
-      final currentSong = playback.currentMediaIndex != null
-          ? playback.songs.elementAtOrNull(playback.currentMediaIndex!)
-          : null;
+      final currentSong = ref.watch(currentSongProvider);
 
       if (currentSong == null || currentSong.isRadioStream) {
         return const SizedBox.shrink();

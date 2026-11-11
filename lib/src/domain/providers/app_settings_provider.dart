@@ -5,6 +5,8 @@ import 'dart:ui' show Color;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jplayer/src/core/enums/enums.dart';
 import 'package:jplayer/src/data/providers/shared_preferences_provider.dart';
+import 'package:jplayer/src/domain/models/models.dart';
+import 'package:jplayer/src/providers/current_server_id_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum AppSetting {
@@ -17,6 +19,8 @@ enum AppSetting {
     'studio_mode_lyrics_placement',
     defaultValue: 'right',
   ),
+  studioModeRememberLyrics('studio_mode_remember_lyrics'),
+  studioModeLyrics('studio_mode_lyrics', syncs: false),
   nowPlayingHalo('now_playing_halo'),
   albumArtTint('album_art_tint', defaultValue: true),
   artworkAccent('artwork_accent', defaultValue: true),
@@ -26,14 +30,18 @@ enum AppSetting {
   generatedPlaylistsDisabled('disable_generated_playlists'),
   favouritesHidden('hide_favourites'),
   recentlyPlayedHidden('hide_recently_played'),
+  ratingsHidden('hide_ratings'),
   defaultBrowseTab('default_browse_tab', defaultValue: 'albums'),
   defaultStartPage('default_start_page', defaultValue: 'home'),
   browseLayout('browse_layout', defaultValue: 'cards'),
+  browseSort('browse_sort', defaultValue: <String, Object>{}),
   letterRuler('letter_ruler', defaultValue: true),
   artistBrowseScope('artist_browse_scope', defaultValue: 'allArtists'),
   lyricsAlignment('lyrics_alignment', defaultValue: 'center'),
+  lyricsBlur('lyrics_blur', defaultValue: 'medium'),
   lrclibLyrics('lrclib_lyrics', defaultValue: true),
   playerVolume('player_volume', defaultValue: 1.0),
+  repeatMode('repeat_mode', defaultValue: 'off', syncs: false),
   playerTimeDisplay('player_time_display', defaultValue: 'remaining'),
   sleepTimerLast('sleep_timer_last', defaultValue: ''),
   forwardCacheLimit('forward_cache_limit', defaultValue: 'off'),
@@ -49,12 +57,16 @@ enum AppSetting {
     syncs: false,
   ),
   downloadSyncOnCellular('download_sync_on_cellular', syncs: false),
+  offlineModeToggle('offline_mode_toggle', syncs: false),
+  manualOffline('manual_offline', syncs: false),
+  carTakesQueue('car_takes_queue', syncs: false),
   discordRichPresence('discord_rich_presence'),
   keepScreenOn('keep_screen_on', defaultValue: 'never'),
   contentUpdateInterval('content_update_interval', defaultValue: 'min5'),
   rendererVolumes('renderer_volumes', defaultValue: <String, double>{}),
   listenBrainzUser('listenbrainz_user', defaultValue: ''),
-  listenBrainzApiUrl('listenbrainz_api_url', defaultValue: '');
+  listenBrainzApiUrl('listenbrainz_api_url', defaultValue: ''),
+  lastFmUser('lastfm_user', defaultValue: '');
 
   const AppSetting(this.key, {this.defaultValue = false, this.syncs = true});
 
@@ -76,6 +88,12 @@ final ProviderFamily<bool, AppSetting> settingProvider =
           _asBool(ref.watch(appSettingsProvider)[setting], setting),
     );
 
+final manualOfflineProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(settingProvider(AppSetting.offlineModeToggle)) &&
+      ref.watch(settingProvider(AppSetting.manualOffline)),
+);
+
 final defaultBrowseTabProvider = Provider<ItemList>(
   (ref) =>
       ItemList.values.asNameMap()[_asString(
@@ -93,6 +111,20 @@ final browseLayoutProvider = Provider<BrowseLayout>(
       )] ??
       BrowseLayout.cards,
 );
+
+final ProviderFamily<Filter, ItemList> browseSortProvider =
+    Provider.family<Filter, ItemList>(
+      (ref, view) =>
+          _browseSortOf(
+            ref.watch(appSettingsProvider)[AppSetting.browseSort],
+            ref.watch(currentServerIdProvider),
+            view,
+          ) ??
+          Filter(
+            orderBy: view.defaultSortField,
+            desc: view.defaultSortDescending,
+          ),
+    );
 
 final artistBrowseScopeProvider = Provider<ArtistScope>(
   (ref) =>
@@ -181,6 +213,15 @@ final lyricsAlignmentProvider = Provider<LyricsAlignment>(
       LyricsAlignment.center,
 );
 
+final lyricsBlurProvider = Provider<LyricsBlur>(
+  (ref) =>
+      LyricsBlur.values.asNameMap()[_asString(
+        ref.watch(appSettingsProvider)[AppSetting.lyricsBlur],
+        AppSetting.lyricsBlur,
+      )] ??
+      LyricsBlur.medium,
+);
+
 final playerTimeDisplayProvider = Provider<PlayerTimeDisplay>(
   (ref) =>
       PlayerTimeDisplay.values.asNameMap()[_asString(
@@ -216,6 +257,29 @@ bool _asBool(Object? value, AppSetting setting) {
 String _asString(Object? value, AppSetting setting) {
   final resolved = value ?? setting.defaultValue;
   return resolved is String ? resolved : '';
+}
+
+Map<String, Object?> _stringKeyed(Object? raw) {
+  if (raw case final Map<Object?, Object?> map) {
+    return {
+      for (final entry in map.entries)
+        if (entry.key case final String key) key: entry.value,
+    };
+  }
+  return const {};
+}
+
+Filter? _browseSortOf(Object? raw, String? serverId, ItemList view) {
+  if (serverId == null) return null;
+  if (_stringKeyed(_stringKeyed(raw)[serverId])[view.name] case {
+    'field': final String field,
+    'desc': final bool desc,
+  }) {
+    if (EntityFilter.values.asNameMap()[field] case final orderBy?) {
+      return Filter(orderBy: orderBy, desc: desc);
+    }
+  }
+  return null;
 }
 
 double _asDouble(Object? value, AppSetting setting) {
@@ -263,6 +327,9 @@ class AppSettingsNotifier extends StateNotifier<Map<AppSetting, Object>> {
   static bool isEnabledIn(SharedPreferences? prefs, AppSetting setting) =>
       _asBool(_read(prefs)[setting], setting);
 
+  static String valueIn(SharedPreferences? prefs, AppSetting setting) =>
+      _asString(_read(prefs)[setting], setting);
+
   bool isEnabled(AppSetting setting) => _asBool(state[setting], setting);
 
   double? rendererVolume(String deviceId) {
@@ -287,6 +354,17 @@ class AppSettingsNotifier extends StateNotifier<Map<AppSetting, Object>> {
     return const {};
   }
 
+  void setBrowseSort(String serverId, ItemList view, Filter filter) {
+    final all = _stringKeyed(state[AppSetting.browseSort]);
+    _store(AppSetting.browseSort, {
+      ...all,
+      serverId: {
+        ..._stringKeyed(all[serverId]),
+        view.name: {'field': filter.orderBy.name, 'desc': filter.desc},
+      },
+    });
+  }
+
   String valueOf(AppSetting setting) => _asString(state[setting], setting);
 
   double numberOf(AppSetting setting) => _asDouble(state[setting], setting);
@@ -302,6 +380,7 @@ class AppSettingsNotifier extends StateNotifier<Map<AppSetting, Object>> {
       setEnabled(setting, value: !isEnabled(setting));
 
   void _store(AppSetting setting, Object value) {
+    if (state[setting] == value) return;
     state = {...state, setting: value};
     final prefs = _prefs;
     if (prefs == null) return;

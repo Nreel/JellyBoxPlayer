@@ -1,6 +1,5 @@
 export 'app_settings_provider.dart';
 export 'artist_scope_provider.dart';
-export 'current_album_provider.dart';
 export 'current_day_provider.dart';
 export 'current_library_provider.dart';
 export 'current_playlist_provider.dart';
@@ -24,6 +23,7 @@ export 'item_list_providers.dart';
 export 'items_filter_provider.dart';
 export 'account_libraries_provider.dart';
 export 'libraries_provider.dart';
+export 'lastfm_account_provider.dart';
 export 'listenbrainz_account_provider.dart';
 export 'lyrics_provider.dart';
 export 'more_from_artist_provider.dart';

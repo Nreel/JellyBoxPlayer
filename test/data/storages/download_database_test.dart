@@ -159,6 +159,27 @@ void main() {
       expect(await emby.isAlbumDownloaded(album.id), isFalse);
     });
 
+    test('- refreshes the stored snapshot of a downloaded album', () async {
+      final db = DownloadDatabase(serverId: 'server-a');
+      final album = buildAlbum();
+
+      await db.insertDownloadedAlbum(album, files: [songFile]);
+      await db.updateDownloadedAlbum(
+        album.copyWith(genres: ['Rock', 'Shoegaze']),
+      );
+
+      final stored = await db.getDownloadedAlbums();
+      expect(stored.single.item.genres, ['Rock', 'Shoegaze']);
+    });
+
+    test('- ignores snapshot updates for albums not downloaded', () async {
+      final db = DownloadDatabase(serverId: 'server-a');
+
+      await db.updateDownloadedAlbum(buildAlbum().copyWith(genres: ['Rock']));
+
+      expect(await db.getDownloadedAlbums(), isEmpty);
+    });
+
     test('- reports downloaded ids for the current server only', () async {
       final jellyfin = openDb(serverId: 'server-a');
       final emby = openDb(serverId: 'server-b');
@@ -169,6 +190,25 @@ void main() {
       expect(await jellyfin.downloadedIds([song.id, 'missing']), {song.id});
       expect(await emby.downloadedIds([song.id]), isEmpty);
       expect(await jellyfin.downloadedIds(const []), isEmpty);
+    });
+
+    test('- resolves downloaded paths in one batch per server', () async {
+      final jellyfin = DownloadDatabase(serverId: 'server-a');
+      final emby = DownloadDatabase(serverId: 'server-b');
+      final mine = buildSong();
+      final theirs = buildSong();
+
+      await jellyfin.insertDownloadedSong(mine, file: songFile);
+      await emby.insertDownloadedSong(theirs, file: songFile);
+
+      final paths = await jellyfin.downloadedPathsFor([
+        mine.id,
+        theirs.id,
+        'missing',
+      ]);
+
+      expect(paths, {mine.id: songFile.path});
+      expect(await jellyfin.downloadedPathsFor(const []), isEmpty);
     });
 
     test('- reports album ids from albums and songs alike', () async {

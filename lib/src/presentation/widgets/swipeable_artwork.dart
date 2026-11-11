@@ -46,9 +46,6 @@ class _SwipeableArtworkState extends ConsumerState<SwipeableArtwork> {
     _controller = PageController(initialPage: _page);
   }
 
-  /// Page the controller should land on once a dropped move settles.
-  int? _pendingMove;
-
   @override
   void didUpdateWidget(covariant SwipeableArtwork oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -61,24 +58,35 @@ class _SwipeableArtworkState extends ConsumerState<SwipeableArtwork> {
     final actual = _controller.hasClients ? _controller.page?.round() : null;
     if (target == _page && (actual == null || actual == target)) return;
     _page = target;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _moveTo(target));
+    final animate = oldWidget.queue.isNotEmpty;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _moveTo(target, animate: animate),
+    );
   }
 
-  void _moveTo(int target) {
+  /// Page the controller should land on once a dropped move settles.
+  int? _pendingMove;
+  bool _pendingAnimate = true;
+  ValueNotifier<bool>? _scrollingNotifier;
+
+  void _moveTo(int target, {bool animate = true}) {
     if (!mounted || !_controller.hasClients) return;
     // Nothing to jump across while the queue is empty; the refill rebuild
     // re-syncs against the controller afterwards.
     if (widget.queue.isEmpty) return;
-    if (_controller.position.isScrollingNotifier.value) {
+    if (target >= widget.queue.length) return;
+    final scrolling = _controller.position.isScrollingNotifier;
+    if (scrolling.value) {
       // A gesture or settle animation in flight swallows the move. Retry it
       // once scrolling ends, unless the user swiped to another page meanwhile.
       _pendingMove = target;
-      _controller.position.isScrollingNotifier.addListener(_onScrollSettled);
+      _pendingAnimate = animate;
+      _scrollingNotifier ??= scrolling..addListener(_onScrollSettled);
       return;
     }
     final current = _controller.page?.round();
     if (current == target) return;
-    if (current != null && (current - target).abs() == 1) {
+    if (animate && current != null && (current - target).abs() == 1) {
       unawaited(
         _controller.animateToPage(
           target,
@@ -92,11 +100,19 @@ class _SwipeableArtworkState extends ConsumerState<SwipeableArtwork> {
   }
 
   void _onScrollSettled() {
-    if (_controller.position.isScrollingNotifier.value) return;
-    _controller.position.isScrollingNotifier.removeListener(_onScrollSettled);
+    final notifier = _scrollingNotifier;
+    if (notifier == null || notifier.value) return;
+    _stopWaitingForSettle();
     final target = _pendingMove;
     _pendingMove = null;
-    if (target != null && mounted && target == _page) _moveTo(target);
+    if (target != null && mounted && target == _page) {
+      _moveTo(target, animate: _pendingAnimate);
+    }
+  }
+
+  void _stopWaitingForSettle() {
+    _scrollingNotifier?.removeListener(_onScrollSettled);
+    _scrollingNotifier = null;
   }
 
   Future<void> _onPageChanged(int page) async {
@@ -119,10 +135,7 @@ class _SwipeableArtworkState extends ConsumerState<SwipeableArtwork> {
 
   @override
   void dispose() {
-    if (_pendingMove != null) {
-      _pendingMove = null;
-      _controller.position.isScrollingNotifier.removeListener(_onScrollSettled);
-    }
+    _stopWaitingForSettle();
     _controller.dispose();
     super.dispose();
   }

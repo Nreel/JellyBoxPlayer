@@ -1,13 +1,14 @@
 ## 2.1.0+jellybox.1 (LOCAL FORK)
 
-* PATCH: `concatenatingInsertAll` moved the appended source with
-  `move(length, request.index)`; `length` is one past the last item, so the
-  move was out of range and ignored. The source stayed at the end of the real
-  (mpv) playlist while just_audio's sequence put it at `request.index`, so from
-  the first mid-sequence insert on, the audio at an index was a different song
-  than the app's queue at that index - wrong title/cover/duration for the
-  playing track. Affected forward-cache adoption (`replace`) and "play next"
-  (`insert`) on Windows/Linux. Fixed to `move(length - 1, request.index)`.
+- PATCH: `concatenatingInsertAll` moved the appended entry from index
+  `length` instead of `length - 1`. mpv rejected the out-of-range
+  `playlist-move` and media_kit's own list ignored it, so every insert
+  silently became an append: "Play next" played the wrong song at the
+  slot the app showed and surfaced the inserted song at the end of the
+  queue, and remove-then-insert replacements (forward cache, requalify)
+  scrambled the order the same way. Multi-child inserts now keep their
+  relative order too (upstream moved each child to the same index,
+  reversing them).
 
 ## 2.1.0
 

@@ -3,15 +3,36 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:jplayer/src/core/enums/enums.dart';
 import 'package:jplayer/src/domain/models/models.dart';
 import 'package:jplayer/src/domain/providers/player_bar_provider.dart';
 import 'package:jplayer/src/domain/providers/providers.dart';
 import 'package:jplayer/src/presentation/utils/utils.dart';
 import 'package:jplayer/src/presentation/widgets/hover_icon_button.dart';
+import 'package:jplayer/src/presentation/widgets/loading_icon.dart';
 import 'package:jplayer/src/presentation/widgets/shimmer.dart';
+
+class LyricsLookupIndicator extends StatelessWidget {
+  const LyricsLookupIndicator({required this.icon, super.key});
+
+  final Widget icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return LoadingIcon(
+      icon: icon,
+      spinner: SpinKitWave(
+        size: (IconTheme.of(context).size ?? 24) * 0.5,
+        itemCount: 4,
+        color: Colors.red,
+      ),
+    );
+  }
+}
 
 class LyricsView extends ConsumerWidget {
   const LyricsView({
@@ -127,7 +148,9 @@ class _LyricsPanel extends ConsumerWidget {
             HoverIconButton(
               onPressed: () {
                 ref.read(lyricsVisibleProvider.notifier).state = false;
-                ref.read(studioModeLyricsProvider.notifier).state = true;
+                ref
+                    .read(appSettingsProvider.notifier)
+                    .setEnabled(AppSetting.studioModeLyrics, value: true);
                 ref.read(studioModeVisibleProvider.notifier).state = true;
               },
               color: Colors.white,
@@ -167,6 +190,7 @@ class _LyricsBody extends ConsumerStatefulWidget {
 class _LyricsBodyState extends ConsumerState<_LyricsBody>
     with SingleTickerProviderStateMixin {
   static const _maxExtrapolation = Duration(milliseconds: 1500);
+  static const _userScrollCooldown = Duration(seconds: 5);
 
   final _clock = ValueNotifier<Duration>(Duration.zero);
   final _scrollController = ScrollController();
@@ -177,6 +201,7 @@ class _LyricsBodyState extends ConsumerState<_LyricsBody>
   List<GlobalKey> _lineKeys = const [];
   int _activeLine = -1;
   int _autoScrolls = 0;
+  Timer? _resumeAutoScroll;
   bool _didInitialSync = false;
 
   @override
@@ -203,6 +228,7 @@ class _LyricsBodyState extends ConsumerState<_LyricsBody>
     _ticker.dispose();
     _clock.dispose();
     _scrollController.dispose();
+    _resumeAutoScroll?.cancel();
     super.dispose();
   }
 
@@ -250,7 +276,20 @@ class _LyricsBodyState extends ConsumerState<_LyricsBody>
     _scrollToActiveLine();
   }
 
+  bool _onScroll(ScrollNotification notification) {
+    if (notification is UserScrollNotification &&
+        notification.direction != ScrollDirection.idle) {
+      _resumeAutoScroll?.cancel();
+      _resumeAutoScroll = Timer(_userScrollCooldown, () {
+        _resumeAutoScroll = null;
+        if (mounted) _scrollToActiveLine();
+      });
+    }
+    return _autoScrolls > 0;
+  }
+
   void _scrollToActiveLine() {
+    if (_resumeAutoScroll != null) return;
     if (_activeLine < 0 || _activeLine >= _lineKeys.length) return;
     final lineContext = _lineKeys[_activeLine].currentContext;
     if (lineContext == null) return;
@@ -300,13 +339,14 @@ class _LyricsBodyState extends ConsumerState<_LyricsBody>
 
         final isSynced = lyrics!.isSynced;
         final textAlign = _textAlign;
+        final blur = ref.watch(lyricsBlurProvider);
 
         return ScrollConfiguration(
           behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
           child: Scrollbar(
             controller: _scrollController,
             child: NotificationListener<ScrollNotification>(
-              onNotification: (_) => _autoScrolls > 0,
+              onNotification: _onScroll,
               child: SingleChildScrollView(
                 controller: _scrollController,
                 padding: widget.padding,
@@ -320,6 +360,7 @@ class _LyricsBodyState extends ConsumerState<_LyricsBody>
                         isSynced: isSynced,
                         offset: lyrics.offset,
                         textAlign: textAlign,
+                        blur: blur,
                       ),
                   ],
                 ),
@@ -337,6 +378,7 @@ class _LyricsBodyState extends ConsumerState<_LyricsBody>
     required bool isSynced,
     required Duration offset,
     required TextAlign textAlign,
+    required LyricsBlur blur,
   }) {
     final isActive = isSynced && index == _activeLine;
     final start = line.start;
@@ -345,9 +387,7 @@ class _LyricsBodyState extends ConsumerState<_LyricsBody>
     final distance = (isSynced && _activeLine >= 0 && !isActive)
         ? (index - _activeLine).abs()
         : 0;
-    final blurSigma = distance == 0
-        ? 0.0
-        : (0.3 + 0.7 * distance).clamp(0.0, 4.0);
+    final blurSigma = distance == 0 ? 0.0 : blur.sigmaFor(distance);
     final fade = distance == 0
         ? 0.4
         : (0.45 - 0.03 * distance).clamp(0.25, 0.45);

@@ -6,6 +6,11 @@ abstract class Themes {
   /// Fallback app accent, matching the `AppSetting.accentColor` default.
   static const defaultAccent = Color(0xFFFD2F2F);
 
+  /// Fixed red for offline / destructive indicators. Deliberately independent
+  /// of [defaultAccent] and the active accent, so "offline" stays recognisable
+  /// whichever accent the user picked.
+  static const red = Color(0xFFFD2F2F);
+
   /// Dark surface used for tooltip backgrounds so they don't inherit the
   /// tinted [BottomSheetThemeData] panel color used elsewhere in the app.
   static const tooltipSurface = Color(0xFF1C1518);

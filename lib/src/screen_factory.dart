@@ -7,6 +7,9 @@ import 'package:jplayer/src/presentation/pages/pages.dart';
 class ScreenFactory {
   const ScreenFactory();
 
+  static LocalKey _pageKey(GoRouterState router, String kind, String id) =>
+      ValueKey('${router.pageKey.value}:$kind:$id');
+
   Page<void> albumPage(
     BuildContext context,
     GoRouterState router,
@@ -17,6 +20,7 @@ class ScreenFactory {
         : LibraryItem.fromJson(params['album'] as Map<String, dynamic>);
 
     return CupertinoPage(
+      key: _pageKey(router, 'album', album.id),
       child: AlbumPage(album: album),
     );
   }
@@ -31,6 +35,7 @@ class ScreenFactory {
         : LibraryItem.fromJson(params['artist'] as Map<String, dynamic>);
 
     return CupertinoPage(
+      key: _pageKey(router, 'artist', artist.id),
       child: ArtistPage(artist: artist),
     );
   }
@@ -45,6 +50,7 @@ class ScreenFactory {
         : LibraryItem.fromJson(params['genre'] as Map<String, dynamic>);
 
     return CupertinoPage(
+      key: _pageKey(router, 'genre', genre.id),
       child: GenreAlbumsPage(genre: genre),
     );
   }
@@ -59,6 +65,7 @@ class ScreenFactory {
         : LibraryItem.fromJson(params['playlist'] as Map<String, dynamic>);
 
     return CupertinoPage(
+      key: _pageKey(router, 'generated-playlist', playlist.id),
       child: GeneratedPlaylistPage(playlist: playlist),
     );
   }
@@ -73,6 +80,7 @@ class ScreenFactory {
         : LibraryItem.fromJson(params['mix'] as Map<String, dynamic>);
 
     return CupertinoPage(
+      key: _pageKey(router, 'mix', mix.id),
       child: InstantMixPage(mix: mix),
     );
   }
@@ -205,6 +213,7 @@ class ScreenFactory {
         : LibraryItem.fromJson(params['playlist'] as Map<String, dynamic>);
 
     return CupertinoPage(
+      key: _pageKey(router, 'playlist', playlist.id),
       child: PlaylistPage(playlist: playlist),
     );
   }

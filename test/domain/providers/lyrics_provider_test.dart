@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jplayer/src/core/lyrics/lrclib_client.dart';
@@ -193,6 +194,32 @@ void main() {
       verifyZeroInteractions(lrclib);
     });
 
+    test('- shows a pending lookup only while LRCLIB is retrying', () async {
+      final retrying = ValueNotifier(false);
+      final answer = Completer<List<LrclibTrack>>();
+      when(() => lrclib.retrying).thenReturn(retrying);
+      when(() => mockClient.getLyrics('song-1')).thenAnswer((_) async => null);
+      when(
+        () => lrclib.search(trackName: 'song-1', artistName: 'Artist'),
+      ).thenAnswer((_) => answer.future);
+      final container = lrclibContainer(enabled: true)
+        ..listen(lyricsLookupPendingProvider, (_, _) {})
+        ..listen(currentSongHasLyricsProvider, (_, _) {});
+      await Future<void>.delayed(Duration.zero);
+
+      expect(container.read(lyricsLookupPendingProvider), isFalse);
+
+      retrying.value = true;
+      expect(container.read(lyricsLookupPendingProvider), isTrue);
+
+      answer.complete([const LrclibTrack(id: 1, plainLyrics: 'Line')]);
+      await container.read(lyricsProvider('song-1').future);
+      retrying.value = false;
+
+      expect(container.read(lyricsLookupPendingProvider), isFalse);
+      expect(container.read(currentSongHasLyricsProvider), isTrue);
+    });
+
     test('- still answers when the backend has no lyrics support', () async {
       when(
         () => mockClient.capabilities,
@@ -273,7 +300,7 @@ void main() {
 
       expect(container.read(currentSongHasLyricsProvider), isFalse);
       container.read(lyricsVisibleProvider.notifier).state = true;
-      expect(container.read(lyricsShownProvider), isFalse);
+      expect(container.read(lyricsShownProvider), isTrue);
     });
 
     test('- stays on when real lyrics arrive', () async {
@@ -306,18 +333,17 @@ void main() {
       expect(container.read(lyricsShownProvider), isTrue);
     });
 
-    test('- stays off for a track without lyrics', () {
+    test('- stays on for a track without lyrics', () {
       final playback = FakePlaybackNotifier(
         _playing([_song('song-1', hasLyrics: false)], 0),
       );
       final container = containerWith(playback: playback);
       container.read(lyricsVisibleProvider.notifier).state = true;
 
-      expect(container.read(lyricsShownProvider), isFalse);
+      expect(container.read(lyricsShownProvider), isTrue);
     });
 
-    test('- falls back to the artwork when the next track has no lyrics, '
-        'then picks back up', () {
+    test('- stays open across a track without lyrics', () {
       final songs = [
         _song('with-lyrics', hasLyrics: true),
         _song('without-lyrics', hasLyrics: false),
@@ -329,8 +355,7 @@ void main() {
       expect(container.read(lyricsShownProvider), isTrue);
 
       playback.emit(_playing(songs, 1));
-      expect(container.read(lyricsShownProvider), isFalse);
-      expect(container.read(lyricsVisibleProvider), isTrue);
+      expect(container.read(lyricsShownProvider), isTrue);
 
       playback.emit(_playing(songs, 2));
       expect(container.read(lyricsShownProvider), isTrue);

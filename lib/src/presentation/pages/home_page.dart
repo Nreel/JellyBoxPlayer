@@ -83,7 +83,6 @@ class _HomePageState extends ConsumerState<HomePage> {
       contextMenuActions(context, ref, item, scope: ContextMenuScope.browse);
 
   void _onAlbumTap(LibraryItem album) {
-    ref.read(currentAlbumProvider.notifier).setAlbum(album);
     context.pushNamed(
       branchAwareName(context, Routes.album),
       extra: {'album': album},
@@ -241,6 +240,10 @@ class _HomePageState extends ConsumerState<HomePage> {
                 showName: true,
               ),
               const Spacer(),
+              if (ref.watch(settingProvider(AppSetting.offlineModeToggle))) ...[
+                OfflineModeButton(iconSize: _device.isDesktop ? 24 : 28),
+                const SizedBox(width: 12),
+              ],
             ],
           ),
         ),
@@ -304,7 +307,6 @@ class _HomePageState extends ConsumerState<HomePage> {
                 onPlayPressed: _onPlayRecentlyPlayed,
                 coverBuilder: _instantMixCover,
                 optionsBuilder: _cardOptions(recentlyPlayedAlbumsProvider),
-                hasOptions: (item) => !isInstantMixId(item.id),
                 onRetry: () => ref.invalidate(recentlyPlayedAlbumsProvider),
                 onRefresh: () =>
                     ref.refresh(recentlyPlayedAlbumsProvider.future),

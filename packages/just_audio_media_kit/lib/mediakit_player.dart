@@ -348,22 +348,18 @@ class MediaKitPlayer extends AudioPlayerPlatform {
   Future<ConcatenatingInsertAllResponse> concatenatingInsertAll(
       ConcatenatingInsertAllRequest request) async {
     // _logger.fine('concatenatingInsertAll(${request.toMap()})');
-    for (final source in request.children) {
-      await _player.add(_convertAudioSourceIntoMediaKit(source));
+    for (var i = 0; i < request.children.length; i++) {
+      await _player.add(_convertAudioSourceIntoMediaKit(request.children[i]));
 
       final length = _player.state.playlist.medias.length;
+      final added = length - 1;
+      final target = request.index + i;
 
-      if (length == 0 || length == 1) continue;
+      if (target < 0 || target >= added) continue;
 
-      if (request.index < (length - 1) && request.index >= 0) {
-        // LOCAL PATCH (JellyBox): the appended source is the LAST item
-        // (`length - 1`), not `length`. `move(length, ...)` is out of range,
-        // so mpv ignored it and media_kit's own list left the item at the end
-        // while just_audio's sequence placed it at `request.index` - every
-        // mid-sequence insert then played in the wrong slot (wrong metadata
-        // for the playing audio after a forward-cache adoption or "play next").
-        await _player.move(length - 1, request.index);
-      }
+      // media_kit's move(from, to) parks the entry just before the one
+      // currently at `to`, so the appended entry ends up at `target`.
+      await _player.move(added, target);
     }
 
     return ConcatenatingInsertAllResponse();
