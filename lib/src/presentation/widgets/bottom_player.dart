@@ -166,7 +166,7 @@ class _BottomPlayerState extends ConsumerState<BottomPlayer>
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  LyricsView(color: AppColors.from(context).text),
+                  const LyricsView(),
                   if (_isMobile && supportsLandscapePlayer)
                     const KeepScreenAwake(force: true),
                 ],
