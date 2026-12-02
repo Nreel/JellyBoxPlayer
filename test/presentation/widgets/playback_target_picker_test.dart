@@ -617,6 +617,9 @@ void main() {
     expect(target.kind, PlaybackTargetKind.upnp);
     expect(target.id, renderer.id);
     expect(target.name, 'Kitchen');
+
+    // Let the DLNA release timeout fire; its timer must not outlive the test.
+    await tester.pump(const Duration(seconds: 4));
   });
 
   testWidgets('- plays on a Cast device when one is picked', (tester) async {
@@ -649,6 +652,9 @@ void main() {
     expect(target.kind, PlaybackTargetKind.cast);
     expect(target.id, 'cast:cast-Kitchen');
     expect(target.name, 'Kitchen');
+
+    // Let the DLNA release timeout fire; its timer must not outlive the test.
+    await tester.pump(const Duration(seconds: 4));
   });
 
   testWidgets('- spins on a Cast device until it is connected', (tester) async {
@@ -701,6 +707,9 @@ void main() {
     await tester.pump();
 
     expect(closed, isTrue);
+
+    // Let the DLNA release timeout fire; its timer must not outlive the test.
+    await tester.pump(const Duration(seconds: 4));
   });
 
   testWidgets('- stays open when the Cast device could not be reached', (
@@ -1073,6 +1082,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Play on'), findsNothing);
+
+      // Let the DLNA release timeout fire; its timer must not outlive the test.
+      await tester.pump(const Duration(seconds: 4));
     });
 
     testWidgets('- closes on a tap outside', (tester) async {
