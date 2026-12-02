@@ -104,6 +104,12 @@ class _FakeTarget implements PlaybackTarget {
   Stream<TargetPlaybackState> get stateStream => const Stream.empty();
 
   @override
+  Future<void> stop() async {}
+
+  @override
+  Future<void> dispose() async {}
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -588,6 +594,9 @@ void main() {
     final renderer = rendererNamed('Kitchen', model: 'Sonos One');
     final container = ProviderContainer(
       overrides: [
+        localPlaybackTargetProvider.overrideWithValue(
+          _FakeTarget('local', 'This device', PlaybackTargetKind.local),
+        ),
         upnpRenderersProvider.overrideWith(
           (ref) => _FakeRenderersNotifier([renderer]),
         ),
@@ -617,14 +626,14 @@ void main() {
     expect(target.kind, PlaybackTargetKind.upnp);
     expect(target.id, renderer.id);
     expect(target.name, 'Kitchen');
-
-    // Let the DLNA release timeout fire; its timer must not outlive the test.
-    await tester.pump(const Duration(seconds: 4));
   });
 
   testWidgets('- plays on a Cast device when one is picked', (tester) async {
     final container = ProviderContainer(
       overrides: [
+        localPlaybackTargetProvider.overrideWithValue(
+          _FakeTarget('local', 'This device', PlaybackTargetKind.local),
+        ),
         upnpRenderersProvider.overrideWith(
           (ref) => _FakeRenderersNotifier(const []),
         ),
@@ -652,9 +661,6 @@ void main() {
     expect(target.kind, PlaybackTargetKind.cast);
     expect(target.id, 'cast:cast-Kitchen');
     expect(target.name, 'Kitchen');
-
-    // Let the DLNA release timeout fire; its timer must not outlive the test.
-    await tester.pump(const Duration(seconds: 4));
   });
 
   testWidgets('- spins on a Cast device until it is connected', (tester) async {
@@ -662,6 +668,9 @@ void main() {
     var closed = false;
     final container = ProviderContainer(
       overrides: [
+        localPlaybackTargetProvider.overrideWithValue(
+          _FakeTarget('local', 'This device', PlaybackTargetKind.local),
+        ),
         outputControllerProvider.overrideWithValue(outputs),
         upnpRenderersProvider.overrideWith(
           (ref) => _FakeRenderersNotifier(const []),
@@ -707,9 +716,6 @@ void main() {
     await tester.pump();
 
     expect(closed, isTrue);
-
-    // Let the DLNA release timeout fire; its timer must not outlive the test.
-    await tester.pump(const Duration(seconds: 4));
   });
 
   testWidgets('- stays open when the Cast device could not be reached', (
@@ -1051,6 +1057,9 @@ void main() {
       final outputs = _FakeOutputs();
       final container = ProviderContainer(
         overrides: [
+          localPlaybackTargetProvider.overrideWithValue(
+            _FakeTarget('local', 'This device', PlaybackTargetKind.local),
+          ),
           outputControllerProvider.overrideWithValue(outputs),
           upnpRenderersProvider.overrideWith(
             (ref) => _FakeRenderersNotifier([
@@ -1082,9 +1091,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Play on'), findsNothing);
-
-      // Let the DLNA release timeout fire; its timer must not outlive the test.
-      await tester.pump(const Duration(seconds: 4));
     });
 
     testWidgets('- closes on a tap outside', (tester) async {
