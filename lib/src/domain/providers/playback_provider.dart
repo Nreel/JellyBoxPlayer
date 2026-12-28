@@ -835,6 +835,7 @@ class PlaybackNotifier extends StateNotifier<PlaybackState> {
     LibraryItem album, {
     String? sourceId,
     Duration? initialPosition,
+    int? initialQueueIndex,
     bool autoPlay = true,
     bool reshuffle = true,
     bool keepStreamsOffline = false,
@@ -910,7 +911,13 @@ class PlaybackNotifier extends StateNotifier<PlaybackState> {
         }
       }
 
-      final startIndex = playableSongs.indexWhere((s) => s.id == playSong.id);
+      // A transferred queue may contain multiple copies of the same track.
+      final startIndex =
+          initialQueueIndex != null &&
+              playableSongs.elementAtOrNull(initialQueueIndex)?.id ==
+                  playSong.id
+          ? initialQueueIndex
+          : playableSongs.indexWhere((s) => s.id == playSong.id);
       final effectiveIndex = startIndex >= 0 ? startIndex : 0;
       final startPosition = initialPosition ?? Duration.zero;
 

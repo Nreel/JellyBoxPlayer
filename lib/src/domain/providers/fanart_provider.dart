@@ -1,9 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:jplayer/generated/l10n.dart';
+import 'package:jplayer/src/config/constants.dart';
 import 'package:jplayer/src/core/fanart/fanart_client.dart';
 import 'package:jplayer/src/core/http/user_agent.dart';
 import 'package:jplayer/src/core/telemetry/telemetry.dart';
@@ -11,7 +12,6 @@ import 'package:jplayer/src/data/providers/providers.dart';
 import 'package:jplayer/src/data/storages/keychain_access.dart';
 import 'package:jplayer/src/domain/models/models.dart';
 import 'package:jplayer/src/domain/providers/app_settings_provider.dart';
-import 'package:jplayer/src/domain/providers/cloud_provider.dart';
 
 enum FanartStatus { loading, link, checking, ownKeys, rejected }
 
@@ -159,7 +159,7 @@ final fanartAccountProvider =
 final fanartClientProvider = Provider<FanartClient>(
   (ref) => FanartClient(
     userAgent: jellyboxUserAgent(),
-    linkUrl: ref.watch(conductorUrlProvider),
+    linkUrl: jellyboxCloudUrl,
     cache: ref.watch(catalogCacheDatabaseProvider),
   ),
 );

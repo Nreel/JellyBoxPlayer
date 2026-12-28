@@ -1,14 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jplayer/generated/l10n.dart';
-import 'package:optional_features/jellybox_cloud.dart';
 import 'package:jplayer/src/domain/providers/cloud_provider.dart';
 import 'package:jplayer/src/presentation/widgets/form_modal.dart';
 import 'package:jplayer/src/presentation/widgets/labeled_text_field.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:optional_features/jellybox_cloud.dart';
 
 class JellyboxCloudConnectForm extends ConsumerStatefulWidget {
   const JellyboxCloudConnectForm({
@@ -67,12 +65,10 @@ class _JellyboxCloudConnectFormState
     if (_submitting) return;
     setState(() => _submitting = true);
 
-    if (kDebugMode) ref.read(conductorUrlProvider.notifier).url = _address.text;
-
     final connected = await ref
         .read(cloudProvider.notifier)
         .signIn(
-          address: kDebugMode ? _address.text : ref.read(conductorUrlProvider),
+          address: _address.text,
           email: _email.text,
           password: _password.text,
         );
@@ -82,19 +78,6 @@ class _JellyboxCloudConnectFormState
       return;
     }
     setState(() => _submitting = false);
-  }
-
-  Future<void> _forgotPassword() async {
-    final cloud = Uri.parse(
-      kDebugMode ? _address.text : ref.read(conductorUrlProvider),
-    );
-    await launchUrl(
-      cloud.replace(
-        path: '/users/reset-password',
-        queryParameters: {if (_email.text.isNotEmpty) 'email': _email.text},
-      ),
-      mode: LaunchMode.externalApplication,
-    );
   }
 
   Future<void> _disconnect() async {
@@ -116,12 +99,14 @@ class _JellyboxCloudConnectFormState
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const ModalFormHeader('Jellybox Cloud'),
+          const ModalFormHeader('Continuity'),
           const SizedBox(height: 8),
 
           if (account != null && !_submitting) ...[
             Text(
-              S.of(context).connectedAs(account.email),
+              S
+                  .of(context)
+                  .connectedAs('${account.email} - ${account.serverUrl}'),
               style: TextStyle(color: muted),
             ),
             if (_connectionError(ref) case final error?)
@@ -138,13 +123,15 @@ class _JellyboxCloudConnectFormState
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                S.of(context).currentOnlineDevices(
-                  ref
-                      .watch(cloudProvider)
-                      .devices
-                      .where((d) => d.isOnline)
-                      .length,
-                ),
+                S
+                    .of(context)
+                    .currentOnlineDevices(
+                      ref
+                          .watch(cloudProvider)
+                          .devices
+                          .where((d) => d.isOnline)
+                          .length,
+                    ),
                 style: TextStyle(color: muted),
               ),
             ),
@@ -164,7 +151,7 @@ class _JellyboxCloudConnectFormState
             ),
             const SizedBox(height: 16),
             Text(
-              S.of(context).cloudConnectNote,
+              'Use the account created in your Continuity server admin panel.',
               style: TextStyle(fontSize: 14, color: muted),
             ),
             const SizedBox(height: 16),
@@ -173,25 +160,29 @@ class _JellyboxCloudConnectFormState
                 onPressed: _submitting
                     ? null
                     : () => unawaited(_continueAs(link)),
-                child: Text(S.of(context).continueAs(link.account.email)),
+                child: Text(
+                  S
+                      .of(context)
+                      .continueAs(
+                        '${link.account.email} - ${link.account.serverUrl}',
+                      ),
+                ),
               ),
               const SizedBox(height: 8),
             ],
             if (_otherLinks.isNotEmpty) const SizedBox(height: 8),
-            if (kDebugMode) ...[
-              LabeledTextField(
-                controller: _address,
-                label: 'Server',
-                placeholder: '192.168.1.10:4010',
-                keyboardType: TextInputType.url,
-              ),
-              const SizedBox(height: 8),
-            ],
+            LabeledTextField(
+              controller: _address,
+              label: 'Continuity server',
+              placeholder: 'server.local:8003',
+              keyboardType: TextInputType.url,
+              autofocus: true,
+              textInputAction: TextInputAction.next,
+            ),
+            const SizedBox(height: 8),
             LabeledTextField(
               controller: _email,
-              label: S.of(context).email,
-              keyboardType: TextInputType.emailAddress,
-              autofocus: true,
+              label: 'Login',
               textInputAction: TextInputAction.next,
             ),
             const SizedBox(height: 8),
@@ -200,14 +191,6 @@ class _JellyboxCloudConnectFormState
               label: S.of(context).password,
               obscureText: true,
               textInputAction: TextInputAction.done,
-            ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () => unawaited(_forgotPassword()),
-                style: ModalFormActions.buttonStyle(context),
-                child: Text(S.of(context).forgotPassword),
-              ),
             ),
             if (state.error case final error?)
               Padding(

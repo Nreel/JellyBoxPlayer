@@ -294,6 +294,25 @@ void main() {
     expect(playback.state.songs.map((song) => song.id), ['b', 'c', 'a']);
   });
 
+  test(
+    'a transfer preserves the selected occurrence of a repeated song',
+    () async {
+      final playback = playbackWith(playsElsewhere: true);
+      await playback.play(
+        songs.first,
+        [...songs, songs.first],
+        album,
+        initialPosition: const Duration(seconds: 12),
+        initialQueueIndex: songs.length,
+        reshuffle: false,
+        autoPlay: false,
+      );
+      expect(elsewhere, isEmpty);
+      expect(target.loads.single.index, songs.length);
+      expect(target.loads.single.autoPlay, isFalse);
+    },
+  );
+
   test('loading a queue paused never asks another device', () async {
     final playback = playbackWith(playsElsewhere: true);
 

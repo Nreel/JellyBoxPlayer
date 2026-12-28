@@ -31,6 +31,37 @@ JellyBox is a music client for [Jellyfin](https://jellyfin.org), [Emby](https://
 > [!IMPORTANT]
 > JellyBox is a client, not a server. You need access to a running Jellyfin, Emby or Navidrome server with a music library on it.
 
+## Build this fork
+
+This fork adds [self-hosted Continuity](continuity-server/README.md) for playback handoff and remote control. The Download table below links to upstream releases. Build this checkout for the self-hosted client.
+
+Run the commands from the repository root. Use Flutter on your PATH (tested with 3.47.8) and the local `packages/optional_features` package. Leave `pubspec_overrides.yaml` absent. Each script runs a release build with `JELLYBOX_SIDELOAD=true` and copies the deliverables to `dist/`.
+
+| Target | Command | Output |
+| --- | --- | --- |
+| Android from Windows | `.\tool\build-android.cmd` | `dist/android/JellyBox.apk` |
+| Windows x64 | `.\tool\build-windows.cmd` | `dist/windows/portable/jellybox.exe` and `dist/windows/installer/windows-setup.exe` |
+| Linux or Ubuntu WSL | `bash tool/build-linux.sh` | `dist/linux/JellyBox-x86_64.AppImage` or `dist/linux/JellyBox-aarch64.AppImage` |
+
+**Android** requires the Android SDK (API 36), NDK 28.2.13676358 and a JDK. Configure `android/key.properties` for release signing. Without it, Gradle uses the local debug key. Updates require the same key as the installed app. With one Android device connected, install with `adb install -r dist/android/JellyBox.apk`.
+
+**Windows** requires Visual Studio 2022 with Desktop development with C++ and Inno Setup 7. If installed in a custom location, set `ISCC` to the full path to `ISCC.exe`. Keep the entire portable folder together. The installer and the portable executable are unsigned.
+
+**Linux** uses a Linux Flutter SDK and the existing AppImage packaging scripts. In WSL, use a separate checkout in your Linux home directory to avoid sharing generated files with Windows. The output is under that checkout's `dist/linux/`. On Ubuntu 24.04, install the build dependencies with
+
+```bash
+sudo apt-get update
+sudo apt-get install -y clang cmake ninja-build pkg-config build-essential curl patchelf \
+  default-jdk-headless libgtk-3-dev liblzma-dev libmpv-dev mpv libasound2-dev \
+  libsecret-1-dev libjsoncpp-dev libsqlite3-dev libcurl4-openssl-dev \
+  libdbus-1-dev libayatana-appindicator3-dev
+bash tool/build-linux.sh
+```
+
+## Self-hosted Continuity
+
+Run `docker compose -f continuity-server/docker-compose.yml up -d --build`. Open `http://<server>:8003/admin` on your trusted network to create the first administrator. In the player, open **Settings → Connection → Jellybox Link → Connect**. Enter the server address and the same Continuity login on both devices, then select the same media server. A bare hostname defaults to port **8003**. Use HTTPS for connections outside a trusted network. See the [server guide](continuity-server/README.md) for upgrades and tests.
+
 ## Download
 
 | Platform | Format | |
@@ -210,7 +241,7 @@ Note: Recently I bundled libs with app, but I need more folks to actually test i
 **Prerequisites** - [Flutter](https://docs.flutter.dev/get-started/install) with Dart SDK 3.8 or newer, plus the toolchain for whichever platform you're targeting (Xcode, Android Studio, or the Linux packages above).
 
 ```bash
-git clone https://github.com/avdept/JellyBoxPlayer.git
+git clone -b self-hosted-continuity https://github.com/Nreel/JellyBoxPlayer.git
 cd JellyBoxPlayer
 
 flutter pub get

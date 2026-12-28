@@ -1,0 +1,18 @@
+services:
+  continuity:
+    build: .
+    container_name: jellybox-continuity
+    ports:
+      - "8003:8000"
+    environment:
+      CONTINUITY_DB: /data/continuity.db
+    volumes:
+      - continuity-data:/data
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+
+volumes:
+  continuity-data:

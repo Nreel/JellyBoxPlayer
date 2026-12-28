@@ -3,7 +3,6 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:optional_features/jellybox_cloud.dart';
 import 'package:jplayer/main.dart' as app show deviceId;
 import 'package:jplayer/src/core/platform/tv_mode.dart';
 import 'package:jplayer/src/data/providers/providers.dart';
@@ -11,27 +10,28 @@ import 'package:jplayer/src/data/storages/profile_secrets.dart';
 import 'package:jplayer/src/domain/models/models.dart';
 import 'package:jplayer/src/domain/playback/playback_target.dart';
 import 'package:jplayer/src/domain/playback/playback_target_provider.dart';
+import 'package:jplayer/src/domain/providers/animated_cover_provider.dart';
+import 'package:jplayer/src/domain/providers/app_settings_provider.dart';
 import 'package:jplayer/src/domain/providers/cloud_provider.dart';
 import 'package:jplayer/src/domain/providers/current_user_provider.dart';
 import 'package:jplayer/src/domain/providers/instant_mix_provider.dart';
 import 'package:jplayer/src/domain/providers/on_repeat_provider.dart';
 import 'package:jplayer/src/domain/providers/pins_provider.dart';
+import 'package:jplayer/src/domain/providers/playback_provider.dart';
 import 'package:jplayer/src/domain/providers/playlist_covers_provider.dart';
 import 'package:jplayer/src/domain/providers/resume_points_provider.dart';
 import 'package:jplayer/src/domain/providers/smart_playlists_provider.dart';
 import 'package:jplayer/src/domain/providers/sync_hydrator_provider.dart';
-import 'package:jplayer/src/domain/providers/todays_playlists_provider.dart';
-import 'package:jplayer/src/domain/providers/animated_cover_provider.dart';
-import 'package:jplayer/src/domain/providers/app_settings_provider.dart';
-import 'package:jplayer/src/domain/providers/playback_provider.dart';
 import 'package:jplayer/src/domain/providers/system_volume_provider.dart';
+import 'package:jplayer/src/domain/providers/todays_playlists_provider.dart';
 import 'package:jplayer/src/domain/providers/volume_provider.dart';
 import 'package:jplayer/src/domain/sync/sync_hydrator.dart';
-import 'package:jplayer/src/providers/connectivity_provider.dart';
 import 'package:jplayer/src/providers/accounts_provider.dart';
+import 'package:jplayer/src/providers/connectivity_provider.dart';
 import 'package:jplayer/src/providers/current_server_id_provider.dart';
 import 'package:jplayer/src/providers/player_provider.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:optional_features/jellybox_cloud.dart';
 
 export 'package:jplayer/src/core/platform/device_name.dart';
 
@@ -98,8 +98,14 @@ class CloudHostAdapter implements CloudHost<LibraryItem> {
   Stream<CloudPlayback?> get playbackChanges => _playback.stream;
 
   @override
-  Future<List<LibraryItem>> itemsByIds(List<String> ids) =>
-      _ref.read(mediaServerClientProvider).getItemsByIds(ids);
+  Future<List<LibraryItem>> itemsByIds(List<String> ids) async {
+    final items = await _ref.read(mediaServerClientProvider).getItemsByIds(ids);
+    final byId = {for (final item in items) item.id: item};
+    if (ids.any((id) => !byId.containsKey(id))) {
+      throw StateError('Some tracks are unavailable on this server.');
+    }
+    return [for (final id in ids) byId[id]!];
+  }
 
   @override
   Future<LibraryItem?> albumById(String id) async {
@@ -137,9 +143,19 @@ class CloudHostAdapter implements CloudHost<LibraryItem> {
       album ?? placeholderAlbumFor(songs[index]),
       sourceId: sourceId,
       initialPosition: position,
+      initialQueueIndex: index,
       autoPlay: autoPlay,
       reshuffle: false,
     );
+    final loaded = _ref.read(playbackProvider);
+    if (loaded.status == PlaybackStatus.error ||
+        loaded.currentMediaIndex != index ||
+        !listEquals(
+          loaded.songs.map((s) => s.id).toList(),
+          songs.map((s) => s.id).toList(),
+        )) {
+      throw StateError('Could not load the transferred queue.');
+    }
     playback.adoptShuffle(enabled: shuffle);
   }
 
@@ -159,7 +175,8 @@ class CloudHostAdapter implements CloudHost<LibraryItem> {
           songs,
           album ?? placeholderAlbumFor(songs[index]),
           sourceId: sourceId,
-          initialPosition: position > Duration.zero ? position : null,
+          initialPosition: position,
+          initialQueueIndex: index,
         );
   }
 
@@ -240,7 +257,10 @@ class CloudHostAdapter implements CloudHost<LibraryItem> {
   Future<void> releaseOutput() async {
     final playback = _ref.read(playbackProvider.notifier);
     if (playback.target.kind == PlaybackTargetKind.local) return;
-    await playback.switchTarget(_ref.read(localPlaybackTargetProvider));
+    await playback.switchTarget(
+      _ref.read(localPlaybackTargetProvider),
+      carryQueue: false,
+    );
   }
 
   @override
@@ -328,8 +348,9 @@ class CloudHostAdapter implements CloudHost<LibraryItem> {
         await _ref.read(instantMixesProvider.notifier).reload();
       case 'generated_playlists':
         await _hydrate((hydrator) => hydrator.hydrateGeneratedPlaylists());
-        _ref.invalidate(todaysPlaylistsProvider);
-        _ref.invalidate(todaysPlaylistSongsProvider);
+        _ref
+          ..invalidate(todaysPlaylistsProvider)
+          ..invalidate(todaysPlaylistSongsProvider);
       case 'generated_playlist_items':
         await _hydrate((hydrator) => hydrator.hydrateGeneratedPlaylists());
         _ref.invalidate(todaysPlaylistSongsProvider);

@@ -1,0 +1,6 @@
+tool/build-linux.sh text eol=lf
+tool/build-*.cmd text eol=crlf
+linux/packaging/*.sh text eol=lf
+linux/packaging/AppRun text eol=lf
+linux/packaging/*.desktop text eol=lf
+linux/packaging/*.cache text eol=lf

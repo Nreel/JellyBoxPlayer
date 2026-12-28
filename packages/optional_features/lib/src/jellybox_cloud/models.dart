@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:meta/meta.dart';
 
 enum PlayerCommand {
@@ -30,6 +32,7 @@ class SessionDoc {
   const SessionDoc({
     this.backendRef,
     this.albumId,
+    this.sourceId,
     this.itemIds = const [],
     this.queuePosition = 0,
     this.trackPositionMs = 0,
@@ -41,6 +44,7 @@ class SessionDoc {
 
   final String? backendRef;
   final String? albumId;
+  final String? sourceId;
   final List<String> itemIds;
   final int queuePosition;
   final int trackPositionMs;
@@ -87,7 +91,7 @@ class ContinuityAccount {
     required this.token,
     this.serverName,
     this.libraryName,
-    this.socketPath = '/conductor/socket',
+    this.socketPath = '/ws',
   });
 
   final String serverUrl;
@@ -100,7 +104,46 @@ class ContinuityAccount {
 
   Uri get endpoint => Uri.parse(serverUrl);
 
-  static ContinuityAccount? decode(String stored) => null;
+  String encode() => jsonEncode({
+    'serverUrl': serverUrl,
+    'login': email,
+    'userId': userId,
+    'token': token,
+    'serverName': serverName,
+    'libraryName': libraryName,
+    'socketPath': socketPath,
+  });
+
+  static ContinuityAccount? decode(String stored) {
+    try {
+      final data = jsonDecode(stored) as Map<String, dynamic>;
+      final url = Uri.parse(data['serverUrl'] as String);
+      final login = (data['login'] ?? data['email']) as String;
+      final id = data['userId'] as String;
+      final token = data['token'] as String;
+      if (!['http', 'https', 'ws', 'wss'].contains(url.scheme) ||
+          url.host.isEmpty ||
+          url.userInfo.isNotEmpty ||
+          url.hasQuery ||
+          url.hasFragment ||
+          login.isEmpty ||
+          id.isEmpty ||
+          token.isEmpty) {
+        return null;
+      }
+      return ContinuityAccount(
+        serverUrl: url.toString(),
+        email: login,
+        userId: id,
+        token: token,
+        serverName: data['serverName'] as String?,
+        libraryName: data['libraryName'] as String?,
+        socketPath: data['socketPath'] as String? ?? '/ws',
+      );
+    } on Object {
+      return null;
+    }
+  }
 }
 
 class DeviceLinkStart {

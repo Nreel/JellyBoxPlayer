@@ -1,9 +1,5 @@
 name: optional_features
-description: >
-  JellyBox features the app builds without: UPnP renderer quirks, genre-mix
-  playlist policy, and cross-device continuity. This is the open stub; the
-  working implementation is a private package swapped in through
-  pubspec_overrides.yaml.
+description: Optional JellyBox features including self-hosted playback continuity.
 version: 0.1.0
 homepage: https://jellybox.app
 publish_to: "none"
@@ -13,6 +9,7 @@ environment:
 
 dependencies:
   meta: ^1.16.0
+  web_socket_channel: ^3.0.3
 
 dev_dependencies:
   test: ^1.27.0

@@ -173,7 +173,7 @@ class TvSettingsPage extends ConsumerWidget {
           if (account == null)
             _TvActionRow(
               label: S.of(context).connect,
-              detail: S.of(context).typeCodeOnYourPhone,
+              detail: S.of(context).cloudSignInIntro,
               icon: Icons.cloud_outlined,
               onSelect: () => _connect(context),
             )

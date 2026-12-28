@@ -1,34 +1,22 @@
 import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jplayer/generated/l10n.dart';
-import 'package:optional_features/jellybox_cloud.dart';
-import 'package:jplayer/src/config/constants.dart';
 import 'package:jplayer/src/core/telemetry/telemetry.dart';
 import 'package:jplayer/src/data/cloud/cloud_host_adapter.dart';
 import 'package:jplayer/src/data/providers/providers.dart';
 import 'package:jplayer/src/data/storages/profile_secrets.dart';
 import 'package:jplayer/src/domain/models/models.dart';
 import 'package:jplayer/src/domain/playback/play_request.dart';
-import 'package:jplayer/src/domain/providers/animated_cover_provider.dart';
 import 'package:jplayer/src/domain/providers/app_settings_provider.dart';
 import 'package:jplayer/src/domain/providers/current_user_provider.dart';
-import 'package:jplayer/src/domain/providers/instant_mix_provider.dart';
-import 'package:jplayer/src/domain/providers/on_repeat_provider.dart';
-import 'package:jplayer/src/domain/providers/pins_provider.dart';
 import 'package:jplayer/src/domain/providers/playback_provider.dart';
-import 'package:jplayer/src/domain/providers/playlist_covers_provider.dart';
-import 'package:jplayer/src/domain/providers/resume_points_provider.dart';
-import 'package:jplayer/src/domain/providers/smart_playlists_provider.dart';
-import 'package:jplayer/src/domain/providers/sync_hydrator_provider.dart';
-import 'package:jplayer/src/domain/providers/todays_playlists_provider.dart';
 import 'package:jplayer/src/providers/accounts_provider.dart';
-import 'package:jplayer/src/providers/connectivity_provider.dart';
 import 'package:jplayer/src/providers/current_server_id_provider.dart';
 import 'package:jplayer/src/providers/diagnostics_provider.dart';
+import 'package:optional_features/jellybox_cloud.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final conductorUrlProvider =
@@ -40,20 +28,15 @@ final conductorUrlProvider =
 
 class ConductorUrlNotifier extends StateNotifier<String> {
   ConductorUrlNotifier(this._prefs)
-    : super(
-        kDebugMode
-            ? (_prefs?.getString(_key) ?? jellyboxCloudUrl)
-            : jellyboxCloudUrl,
-      );
+    : super(_prefs?.getString(_key) ?? defaultContinuityUrl);
 
-  static const _key = 'conductor_url';
+  static const _key = 'continuity_server_url';
 
   final SharedPreferences? _prefs;
 
   String get url => state;
 
   set url(String value) {
-    if (!kDebugMode) return;
     state = value.trim();
     final prefs = _prefs;
     if (prefs != null) unawaited(prefs.setString(_key, state));
@@ -96,55 +79,19 @@ class CloudNotifier extends StateNotifier<CloudState> {
     _states = _cloud.states.listen((next) => state = next);
 
     _ref
-      ..listen(conductorUrlProvider, (_, _) => unawaited(_refresh()))
+      ..listen(currentServerIdProvider, (_, _) => unawaited(_refresh()))
       ..listen(deviceNameProvider, (_, _) => unawaited(_refresh()))
       ..listen(
         activeProfileIdProvider,
-        (_, _) => unawaited(_cloud.reloadAccount(benchUrl: _benchUrl())),
+        (_, _) => unawaited(_cloud.reloadAccount()),
       )
-      ..listen(currentUserProvider, (_, _) => unawaited(_refresh()))
-      ..listen(appSettingsProvider, (_, _) => track(const {'k': 'settings'}))
-      ..listen(
-        playHistoryChangedProvider,
-        (_, _) => track(const {'k': 'play_history'}),
-      )
-      ..listen(
-        resumePointsChangedProvider,
-        (_, _) => track(const {'k': 'resume_points'}),
-      )
-      ..listen(pinsProvider, (_, _) => track(const {'k': 'pins'}))
-      ..listen(
-        playlistCoversProvider,
-        (_, _) => track(const {'k': 'playlist_covers'}),
-      )
-      ..listen(
-        smartPlaylistsProvider,
-        (_, _) => track(const {'k': 'smart_playlists'}),
-      )
-      ..listen(
-        instantMixesProvider,
-        (_, _) => track(const {'k': 'instant_mixes'}),
-      )
-      ..listen(
-        hiddenAnimatedCoversProvider,
-        (_, _) => track(const {'k': 'hidden_animated_covers'}),
-      )
-      ..listen(
-        generatedPlaylistsChangedProvider,
-        (_, _) => track(const {'k': 'generated_playlists'}),
-      )
-      ..listen(isOfflineProvider, (previous, next) {
-        if (previous == true && !next) {
-          unawaited(track(const {'k': 'settings'}));
-          unawaited(_hydrateStubs());
-        }
-      });
+      ..listen(currentUserProvider, (_, _) => unawaited(_refresh()));
 
     _watchNetwork();
     _remote = _RemotePlayback(_cloud);
     _playback = _ref.read(playbackProvider.notifier)..remote = _remote;
 
-    unawaited(_cloud.start(benchUrl: _benchUrl()));
+    unawaited(_cloud.start());
   }
 
   final Ref _ref;
@@ -169,17 +116,16 @@ class CloudNotifier extends StateNotifier<CloudState> {
       email: email,
       password: password,
     );
-    if (signedIn) Telemetry.integrationConnected('link');
+    if (signedIn) {
+      _ref.read(conductorUrlProvider.notifier).url = normalizeContinuityUrl(
+        address,
+      );
+      Telemetry.integrationConnected('link');
+    }
     return signedIn;
   }
 
-  Future<void> signOut() async {
-    final token = state.account?.token;
-    final shared =
-        token != null &&
-        (await otherProfileLinks()).any((link) => link.account.token == token);
-    await _cloud.signOut(revoke: !shared);
-  }
+  Future<void> signOut() => _cloud.signOut(revoke: false);
 
   Future<List<ProfileLink>> otherProfileLinks() async {
     final active = _ref.read(activeProfileIdProvider);
@@ -208,7 +154,7 @@ class CloudNotifier extends StateNotifier<CloudState> {
 
   Future<void> continueAs(ProfileLink link) async {
     await _host.writeSecret(JellyboxCloud.accountStorageKey, link.stored);
-    await _cloud.reloadAccount(benchUrl: _benchUrl());
+    await _cloud.reloadAccount();
   }
 
   Future<bool> linkDevice({
@@ -234,28 +180,6 @@ class CloudNotifier extends StateNotifier<CloudState> {
   Future<bool> claimHere() => _cloud.claimHere();
 
   Future<void> track(Map<String, Object?> event) => _cloud.track(event);
-
-  Future<void> _hydrateStubs() async {
-    final hydrator = _ref.read(syncHydratorProvider);
-    try {
-      if (await hydrator.hydrateResumePoints()) {
-        _ref.read(resumePointsChangedProvider.notifier).state++;
-      }
-      if (await hydrator.hydratePins()) {
-        await _ref.read(pinsProvider.notifier).reload();
-      }
-      if (await hydrator.hydrateInstantMixes()) {
-        await _ref.read(instantMixesProvider.notifier).reload();
-      }
-      if (await hydrator.hydrateGeneratedPlaylists()) {
-        _ref
-          ..invalidate(todaysPlaylistsProvider)
-          ..invalidate(todaysPlaylistSongsProvider);
-      }
-    } on Object catch (error, stackTrace) {
-      cloudError('sync.hydrate', error, stackTrace, const {});
-    }
-  }
 
   Future<void> shutdown() async {
     _lifecycle?.dispose();
@@ -289,13 +213,7 @@ class CloudNotifier extends StateNotifier<CloudState> {
     }
   }
 
-  Future<void> _refresh() => _cloud.refresh(benchUrl: _benchUrl());
-
-  String? _benchUrl() {
-    if (!kDebugMode) return null;
-    final url = _ref.read(conductorUrlProvider);
-    return url.isEmpty || url == jellyboxCloudUrl ? null : url;
-  }
+  Future<void> _refresh() => _cloud.refresh();
 }
 
 class _RemotePlayback implements RemotePlayback {
@@ -360,14 +278,17 @@ final remoteSessionOursProvider = Provider<bool>((ref) {
     cloudProvider.select((state) => state.remote?.doc.backendRef),
   );
   final ours = ref.watch(currentServerIdProvider);
-  return queueRef == null || ours == null || queueRef == ours;
+  return ours != null && queueRef == ours;
 });
 
 final remoteRendererProvider = Provider<ConductorDevice?>((ref) {
   if (!ref.watch(remoteSessionOursProvider)) return null;
   final state = ref.watch(cloudProvider);
   final hasQueue = !(state.remote?.doc.isEmpty ?? true);
-  return hasQueue ? state.remoteRenderer : null;
+  final renderer = state.remoteRenderer;
+  return hasQueue && renderer?.backend == state.remote?.doc.backendRef
+      ? renderer
+      : null;
 });
 
 final remoteSessionProvider = Provider<RemoteSession?>(

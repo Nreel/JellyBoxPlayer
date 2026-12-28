@@ -24,6 +24,7 @@ import 'package:jplayer/src/presentation/shell/play_on.dart';
 import 'package:jplayer/src/presentation/widgets/jellybox_cloud_connect_form.dart';
 import 'package:jplayer/src/presentation/widgets/playback_target_picker.dart';
 import 'package:jplayer/src/presentation/widgets/volume_control.dart';
+import 'package:jplayer/src/providers/current_server_id_provider.dart';
 import 'package:jplayer/src/providers/diagnostics_provider.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:native_route_picker/native_route_picker.dart';
@@ -201,6 +202,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          currentServerIdProvider.overrideWith((_) => 'server-1'),
           cloudAvailableProvider.overrideWithValue(cloudAvailable),
           currentOutputRouteProvider.overrideWith((ref) => Stream.value(route)),
           upnpRenderersProvider.overrideWith(
@@ -280,6 +282,7 @@ void main() {
     }) {
       final container = ProviderContainer(
         overrides: [
+          currentServerIdProvider.overrideWith((_) => 'server-1'),
           externalOutputRouteProvider.overrideWithValue(route),
           playbackTargetProvider.overrideWith(
             (ref) => PlaybackTargetNotifier(
@@ -306,6 +309,28 @@ void main() {
       expect(containerWith().read(activeOutputProvider), isNull);
     });
 
+    test('a different backend cannot take over local controls', () {
+      final container = containerWith(
+        cloud: CloudState(
+          devices: const [
+            ConductorDevice(
+              id: 'mac',
+              name: 'Mac',
+              platform: 'macos',
+              backend: 'other',
+              isRenderer: true,
+            ),
+          ],
+          remote: RemoteSession(
+            doc: const SessionDoc(backendRef: 'other', itemIds: ['a']),
+            ageMs: 0,
+            receivedAt: DateTime(2026),
+          ),
+        ),
+      );
+      expect(container.read(playingElsewhereProvider), isFalse);
+    });
+
     test('- names the other device while one plays, over the route', () {
       final device = containerWith(
         route: airPods,
@@ -315,11 +340,12 @@ void main() {
               id: 'mac',
               name: 'MacBook',
               platform: 'macos',
+              backend: 'server-1',
               isRenderer: true,
             ),
           ],
           remote: RemoteSession(
-            doc: const SessionDoc(itemIds: ['a']),
+            doc: const SessionDoc(backendRef: 'server-1', itemIds: ['a']),
             ageMs: 0,
             receivedAt: DateTime(2026),
           ),
@@ -465,11 +491,12 @@ void main() {
             id: 'mac',
             name: 'MacBook',
             platform: 'macos',
+            backend: 'server-1',
             isRenderer: true,
           ),
         ],
         remote: RemoteSession(
-          doc: const SessionDoc(itemIds: ['a']),
+          doc: const SessionDoc(backendRef: 'server-1', itemIds: ['a']),
           ageMs: 0,
           receivedAt: DateTime(2026),
         ),
@@ -509,11 +536,12 @@ void main() {
             id: 'mac',
             name: 'MacBook',
             platform: 'macos',
+            backend: 'server-1',
             isRenderer: true,
           ),
         ],
         remote: RemoteSession(
-          doc: const SessionDoc(itemIds: ['a']),
+          doc: const SessionDoc(backendRef: 'server-1', itemIds: ['a']),
           ageMs: 0,
           receivedAt: DateTime(2026),
         ),
